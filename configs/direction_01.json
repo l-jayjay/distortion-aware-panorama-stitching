@@ -1,0 +1,35 @@
+{
+  "seed": 2731,
+  "resolutions": {
+    "debug": 1428,
+    "standard": 2856,
+    "full": 0
+  },
+  "center": null,
+  "groups": {
+    "A": 3,
+    "B": 5,
+    "C": 9,
+    "D": 13,
+    "E": 17
+  },
+  "feature": "ORB",
+  "max_features": 4500,
+  "ratio": 0.75,
+  "ransac": 3,
+  "min_inliers": 20,
+  "min_ratio": 0.25,
+  "assumed_hfov": 58,
+  "factors": [
+    0.7,
+    0.85,
+    1,
+    1.15,
+    1.3
+  ],
+  "max_pixels": 26000000,
+  "max_side": 24000,
+  "max_span": 12,
+  "blend_width": 96,
+  "standard_group": "B"
+}

@@ -1,0 +1,10 @@
+pic/
+.venv/
+.runtime/
+.cache/
+results/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+

@@ -1,0 +1,6 @@
+# Python 3.11–3.12. Numerical and image dependencies match LAB 002.
+numpy==2.2.6
+opencv-python==4.12.0.88
+Pillow==11.3.0
+pytest==8.4.2
+matplotlib==3.10.7
