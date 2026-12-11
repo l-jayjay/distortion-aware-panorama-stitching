@@ -17,16 +17,15 @@ def read(path:Path):
 
 def illustrations(obs,i,f,center,out,ids):
     d=out/"cylindrical"/"projection"
-    im=load_image(obs.paths[i],obs.side)
-    cyl,mask=cylindrical_image(im,f,center)
-    save_image(d/"source_and_cylinder.jpg",gallery([("Source",im),("Cylinder",cyl)],2,(520,690)))
-    save_image(d/f"frame_{i+1:02}.jpg",cyl)
-    save_image(d/"valid.png",mask)
-    for idx in sorted(set(ids)):
-        source=load_image(obs.paths[idx],obs.side)
-        warped,valid=cylindrical_image(source,f,center)
-        save_image(d/"frames"/f"{idx+1:02}.jpg",warped)
-        save_image(d/"masks"/f"{idx+1:02}.png",valid)
+    for idx in sorted(ids):
+        source = load_image(obs.paths[idx], obs.side)
+        warped, valid = cylindrical_image(source, f, center)
+        save_image(d/"frames"/f"{idx+1:02}.jpg", warped)
+        save_image(d/"masks"/f"{idx+1:02}.png", valid)
+        if idx == i:
+            save_image(d/"source_and_cylinder.jpg", gallery([("Source", source), ("Cylinder", warped)], 2, (520,690)))
+            save_image(d/f"frame_{i+1:02}.jpg", warped)
+            save_image(d/"valid.png", valid)
     grid=np.full((420,540,3),240,np.uint8)
     grid[::30,:]=35
     grid[:,::30]=35

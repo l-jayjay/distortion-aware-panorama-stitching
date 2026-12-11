@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import cv2
 import numpy as np
 import pytest
@@ -7,7 +5,7 @@ from PIL import Image
 
 from src.common.metadata import metadata, sorted_photos
 from src.common.image_io import load_image
-from src.common.projection import cylindrical_points,inverse_points,cylindrical_image,scaled_focal,principal
+from src.common.projection import cylindrical_points,inverse_points,cylindrical_image,principal
 from src.common.geometry import fit,apply_h,canvas,GeometryError
 from src.common.blending import blend
 
@@ -38,7 +36,7 @@ def test_cylinder_roundtrip_and_scale(f):
     p=np.array([[0.,0.],[31.,44.],center,[600.,700.]])
     c=cylindrical_points(p,f,center)
     np.testing.assert_allclose(inverse_points(c,f,center),p,atol=1e-10)
-    np.testing.assert_allclose(cylindrical_points(p/2,scaled_focal(f,.5),center/2),c/2)
+    np.testing.assert_allclose(cylindrical_points(p/2,f/2,center/2),c/2)
     assert np.isnan(inverse_points(np.array([[center[0]+2*f,center[1]]]),f,center)).all()
 
 

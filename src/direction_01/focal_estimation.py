@@ -8,17 +8,13 @@ from src.common.projection import cylindrical_points,inverse_points,principal
 from src.common.image_io import table,save_json
 
 
-def diagonal_focal(shape: tuple[int, int], equivalent_mm: float) -> float:
-    """按 36×24 mm 参考画幅的对角视角换算，shape 为 (高, 宽)。"""
-    return float(equivalent_mm * np.hypot(*shape) / np.hypot(36, 24))
-
-
 def focal_prior(shape, meta, cfg):
     available = [Fraction(str(row["FocalLengthIn35mmFilm"])) for row in meta
                  if row.get("FocalLengthIn35mmFilm") not in (None, "", "0", 0)]
     values = set(available)
     if len(values) == 1 and len(available) == len(meta) and available[0] > 0:
-        return diagonal_focal(shape, float(available[0])), "JPG EXIF 35mm diagonal equivalent"
+        focal = float(available[0]) * np.hypot(*shape) / np.hypot(36, 24)
+        return focal, "JPG EXIF 35mm diagonal equivalent"
     return shape[1]/(2*np.tan(np.deg2rad(cfg["assumed_hfov"]/2))), "assumed horizontal FOV"
 
 
@@ -37,11 +33,13 @@ def search(obs,meta,out:Path,center=None):
     cfg=obs.cfg
     ref=obs.feature(len(meta)//2).shape
     prior,source=focal_prior(ref,meta,cfg)
+    candidates = [prior * factor for factor in cfg["factors"]]
+    if not candidates or not all(0 < f < np.inf for f in candidates):
+        raise ValueError("请检查视场角和焦距倍率，候选像素焦距必须是有限正数")
     save_json(out/"focal_search/initial_camera.json",dict(prior_source=source,**camera_estimate(ref,prior,center)))
     details=[]
     rows=[]
-    for factor in cfg["factors"]:
-        f=prior*factor
+    for factor, f in zip(cfg["factors"], candidates):
         for i in range(len(meta)-1):
             p,q,_,_=obs.match(i,i+1)
             if len(p)<25:

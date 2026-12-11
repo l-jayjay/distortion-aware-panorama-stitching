@@ -47,33 +47,25 @@ def arguments():
     return p.parse_args()
 
 
-def reserve(folder):
-    folder.mkdir(parents=True,exist_ok=True)
-    try:
-        (folder/"run.lock").touch(exist_ok=False)
-    except FileExistsError:
-        folder=folder/"runs"/datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        folder.mkdir(parents=True)
-        (folder/"run.lock").touch(exist_ok=False)
-    return folder
-
-
 def main():
     args=arguments()
     mode = args.mode
     config_path = args.config.expanduser().resolve()
     input_dir = args.input.expanduser().resolve()
     try:
-        defaults = json.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))
-        settings = json.loads(config_path.read_text(encoding="utf-8")) if config_path != DEFAULT_CONFIG else defaults
-        cfg = {**defaults, **settings.get("config", settings)}
+        cfg = json.loads(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+        if config_path != DEFAULT_CONFIG:
+            settings = json.loads(config_path.read_text(encoding="utf-8"))
+            cfg.update(settings.get("config", settings))
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         raise SystemExit(f"无法读取实验配置 {config_path}：{exc}") from exc
     for key in ("center","feature","ratio","ransac"):
         if getattr(args,key) is not None:
             cfg[key]=getattr(args,key)
-    if not 0<cfg["ratio"]<1 or cfg["ransac"]<=0 or (args.focal is not None and args.focal<=0):
-        raise SystemExit("请检查比率、阈值或焦距")
+    if not 0 < cfg["ratio"] < 1 or not cfg["ransac"] > 0:
+        raise SystemExit("匹配比率应在 0 到 1 之间，RANSAC 阈值应大于 0")
+    if args.focal is not None and not 0 < args.focal < float("inf"):
+        raise SystemExit("--focal 需要有限的正数，单位为工作图像素")
     with_baseline = mode in ("all", "baseline", "compare")
     teacher = None
     try:
@@ -117,7 +109,14 @@ def main():
     target = args.output.expanduser().resolve()
     if target.is_relative_to(input_dir) or (teacher and target.is_relative_to(teacher)):
         raise SystemExit("输出目录必须与输入照片和老师源码隔离")
-    out = reserve(target)
+    out = target
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        (out / "run.lock").touch(exist_ok=False)
+    except FileExistsError:
+        out = target / "runs" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        out.mkdir(parents=True)
+        (out / "run.lock").touch(exist_ok=False)
     print("输出",out,flush=True)
     side=cfg["resolutions"][args.resolution]
     if args.resolution!="debug":
@@ -133,8 +132,8 @@ def main():
         opencv=cv2.__version__,pillow=PIL.__version__,platform=platform.platform(),teacher=str(teacher) if teacher else None,input=str(input_dir)))
     if mode in ("all","analyze"):
         analyze(obs,paths,out)
-    if mode=="analyze":
-        return
+        if mode == "analyze":
+            return
     if groups:
         save_json(out/"data_analysis/groups.json", {
             group: [dict(index=i+1, file=files[i].name) for i in ids]
@@ -144,39 +143,45 @@ def main():
         original_cli(teacher, out/"baseline/sample")
         if "A" in groups:
             original_cli(teacher, out/"baseline/original_jpg_A", [files[i] for i in groups["A"]])
-    f=args.focal
-    if mode in ("all","compare","cylindrical","focal-search","failure-analysis") and (f is None or mode=="focal-search"):
-        f=search(obs,paths,out,args.principal)
-    if mode=="focal-search":
+    methods = ["baseline", "planar", "cylindrical"] if mode in ("compare", "all") else [mode]
+    if mode == "failure-analysis":
+        methods = ["planar", "cylindrical"]
+    f = args.focal
+    if mode == "focal-search" or ("cylindrical" in methods and f is None):
+        f = search(obs, paths, out, args.principal)
+    if mode == "focal-search":
         return
-    from src.direction_01.figures import illustrations,comparison_figures,diagnose
-    if f and mode in ("all","compare","cylindrical","failure-analysis"):
-        illustrations(obs,cfg["center"]-1,f,args.principal,out,[i for ids in groups.values() for i in ids])
-    summary,pairs=[],[]
-    def record(group,method,obs,ids,res,f,model,center,folder=None):
-        d=folder or out/method/res/group
-        if method=="baseline":
-            row,pr=baseline(obs,ids,d)
+
+    from src.direction_01.figures import illustrations, comparison_figures, diagnose
+    if "cylindrical" in methods:
+        indices = {i for ids in groups.values() for i in ids}
+        illustrations(obs, cfg["center"] - 1, f, args.principal, out, indices)
+
+    summary, pairs = [], []
+
+    def record(group, method, observations, resolution, focal, principal, translation_test=False):
+        folder = out / method / resolution / group
+        model = args.model if method == "cylindrical" else "homography"
+        if translation_test:
+            folder = out / "failure_cases/translation"
+            model = "translation"
+        if method == "baseline":
+            row, measured = baseline(observations, groups[group], folder)
         else:
-            row,pr=run(obs,ids,d,method,model,f,center)
-        identity=dict(group=group,resolution=res,method=method,folder=d.relative_to(out).as_posix())
-        summary.append(dict(**identity,**{k:v for k,v in row.items() if k!="method"}))
-        pairs.extend([{**identity,**r} for r in pr])
-        table(out/"metrics/experiment_summary.csv",summary)
-        table(out/"metrics/pairwise_metrics.csv",pairs)
-        save_json(out/"metrics/experiment_summary.json",dict(config=cfg,arguments=sys.argv,runs=summary))
-        print(res,group,method,model,row["status"],row.get("reason",""),flush=True)
-    comparison=mode in ("all","compare","failure-analysis")
-    for group,ids in groups.items():
-        if mode=="baseline" or (comparison and mode!="failure-analysis"):
-            record(group,"baseline",obs,ids,args.resolution,f,"homography",args.principal)
-        if mode=="planar" or comparison:
-            record(group,"planar",obs,ids,args.resolution,f,"homography",args.principal)
-        if mode in ("cylindrical","all","compare","failure-analysis"):
-            if group==next(iter(groups)) and args.model!="translation":
-                record(group,"cylindrical",obs,ids,args.resolution,f,"translation",args.principal,
-                       out/"failure_cases"/"translation")
-            record(group,"cylindrical",obs,ids,args.resolution,f,args.model,args.principal)
+            row, measured = run(observations, groups[group], folder, method, model, focal, principal)
+        identity = dict(group=group, resolution=resolution, method=method, folder=folder.relative_to(out).as_posix())
+        summary.append({**identity, **row})
+        pairs.extend({**identity, **pair} for pair in measured)
+        table(out / "metrics/experiment_summary.csv", summary)
+        table(out / "metrics/pairwise_metrics.csv", pairs)
+        save_json(out / "metrics/experiment_summary.json", dict(config=cfg, arguments=sys.argv, runs=summary))
+        print(resolution, group, method, model, row["status"], row.get("reason", ""), flush=True)
+
+    for group in groups:
+        for method in methods:
+            if method == "cylindrical" and group == next(iter(groups)) and args.model != "translation":
+                record(group, method, obs, args.resolution, f, args.principal, translation_test=True)
+            record(group, method, obs, args.resolution, f, args.principal)
     if mode=="all" and args.resolution=="debug":
         g=cfg["standard_group"] if cfg["standard_group"] in groups else next(iter(groups))
         ids=groups[g]
@@ -187,9 +192,9 @@ def main():
         hi.cfg["ransac"]*=scale
         hi.cfg["blend_width"]*=scale
         center=None if args.principal is None else ((np.array(args.principal)+.5)*scale-.5).tolist()
-        for method,model in [("baseline","homography"),("planar","homography"),("cylindrical",args.model)]:
-            record(g,method,hi,ids,"standard",f*scale,model,center)
-    if comparison:
+        for method in methods:
+            record(g, method, hi, "standard", f * scale, center)
+    if len(methods) > 1:
         comparison_figures(obs,groups,summary,out,args.resolution)
         diagnose(summary,out,groups,obs)
 

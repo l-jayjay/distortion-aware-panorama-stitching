@@ -4,7 +4,7 @@ from PIL import Image
 import cv2
 import numpy as np
 
-from src.common.geometry import GeometryError,fit,check_pair
+from src.common.geometry import GeometryError,fit,pair_problem
 from src.common.image_io import load_image,save_image,table
 from src.common.visualization import gallery,match_picture,aligned_preview,thumb
 from src.common.evaluation import stats,grid_count,overlap
@@ -34,8 +34,11 @@ def analyze(obs, rows, out: Path):
             row.update(inliers=int(ok.sum()),inlier_ratio=float(ok.mean()),**stats(e[ok]),
                        left_cells_4x4=grid_count(p[ok],a.shape),right_cells_4x4=grid_count(q[ok],b.shape),
                        median_dx=float(np.median((q-p)[ok,0])) if ok.any() else None)
-            check_pair(ok,e,obs.cfg,obs.cfg["ransac"])
-            row.update(overlap_target=overlap(h,a.shape,b.shape),status="ok")
+            reason = pair_problem(ok, e, obs.cfg)
+            if reason:
+                row.update(status="failed", reason=reason)
+            else:
+                row.update(overlap_target=overlap(h,a.shape,b.shape),status="ok")
         except GeometryError as exc:
             row.update(status="failed",reason=str(exc))
         if i in {0,len(rows)//2,len(rows)-1} or row["status"]=="failed":
@@ -52,5 +55,4 @@ def analyze(obs, rows, out: Path):
     table(d/"image_order.csv",[dict(index=i+1,file=r["file"],DateTimeOriginal=r["DateTimeOriginal"],
         SubSecTimeOriginal=r["SubSecTimeOriginal"],order_basis="EXIF + natural tie-break" if r["DateTimeOriginal"] else "natural filename; inspect adjacent matches",
         next_pair=measurements[i]["status"]) for i,r in enumerate(rows)])
-    return measurements
 

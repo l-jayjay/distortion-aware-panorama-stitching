@@ -1,8 +1,5 @@
-from pathlib import Path
 import cv2
 import numpy as np
-
-from .image_io import save_image
 
 
 def thumb(im: np.ndarray, side: int) -> np.ndarray:
@@ -40,7 +37,7 @@ def match_picture(a,b,p,q,inliers):
     return out
 
 
-def aligned_preview(a,b,h,ma=None,mb=None):
+def aligned_preview(a,b,h):
     # 红通道来自参考图，蓝绿来自左图，错位呈彩色分边。
     size=(b.shape[1],b.shape[0])
     left=cv2.warpPerspective(cv2.cvtColor(a,cv2.COLOR_BGR2GRAY),h,size)

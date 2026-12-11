@@ -1,5 +1,4 @@
 """统一使用 BGR 数组，像素坐标均在 EXIF 转正后定义。"""
-#图像输入输出模块
 import csv
 import json
 from pathlib import Path
@@ -15,10 +14,10 @@ def load_image(path: Path, side: int = 0) -> np.ndarray:
         w, h = im.size
         scale = min(1, side / max(w, h)) if side else 1
         size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        if scale < 1:
+            im.draft("RGB", size)
         if im.getexif().get(274) in (5, 6, 7, 8):
             size = size[::-1]
-        if scale < 1:
-            im.draft("RGB", (max(1, round(w*scale)), max(1, round(h*scale))))
         oriented = ImageOps.exif_transpose(im).convert("RGB")
         if oriented.size != size:
             oriented = oriented.resize(size, Image.Resampling.LANCZOS)

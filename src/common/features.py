@@ -42,10 +42,13 @@ class Observations:
             norm = cv2.NORM_HAMMING if self.cfg["feature"]=="ORB" else cv2.NORM_L2
             bf = cv2.BFMatcher(norm)
             def filtered(q,t):
-                if q is None or t is None or len(t)<2:
+                if q is None or t is None or len(t) < 2:
                     return {}
-                return {m.queryIdx:m.trainIdx for pair in bf.knnMatch(q,t,k=2)
-                        if len(pair)==2 for m,n in [pair] if m.distance<self.cfg["ratio"]*n.distance}
+                return {
+                    best.queryIdx: best.trainIdx
+                    for best, second in bf.knnMatch(q, t, k=2)
+                    if best.distance < self.cfg["ratio"] * second.distance
+                }
             forward,reverse = filtered(a.desc,b.desc), filtered(b.desc,a.desc)
             pairs = [(x,y) for x,y in forward.items() if reverse.get(y)==x]
             left,right = np.asarray(pairs,dtype=int).reshape(-1,2).T

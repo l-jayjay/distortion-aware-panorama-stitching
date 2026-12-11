@@ -62,12 +62,13 @@ def fit(p: np.ndarray, q: np.ndarray, model: str, tol: float, seed: int):
     return h,m.ravel().astype(bool),np.linalg.norm(apply_h(p,h)-q,axis=1)
 
 
-def check_pair(mask, errors, cfg, tol):
+def pair_problem(mask, errors, cfg) -> str | None:
     n = int(mask.sum())
     if n<cfg["min_inliers"] or n/len(mask)<cfg["min_ratio"]:
-        raise GeometryError(f"内点不足 {n}/{len(mask)}，阈值 {cfg['min_inliers']} 点及 {cfg['min_ratio']:.0%}")
-    if np.median(errors[mask])>tol*2.5/3:
-        raise GeometryError("内点中位误差超限")
+        return f"内点不足 {n}/{len(mask)}，阈值 {cfg['min_inliers']} 点及 {cfg['min_ratio']:.0%}"
+    if np.median(errors[mask]) > cfg["ransac"] * 2.5 / 3:
+        return "内点中位误差超限"
+    return None
 
 
 def canvas(shapes: list, transforms: list, cfg: dict):
